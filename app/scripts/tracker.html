@@ -168,7 +168,7 @@ html,body{width:100%;min-width:0}
         function generatePlatformWidget(platformData, type, isEpisode) {
             const name = type === 'plex' ? 'Plex' : type === 'kodi' ? 'Kodi' : 'Jellyfin';
             if (!platformData) return `<div class="platform-badge badge-${type}">
-                <div class="platform-name"><i class="fa-solid fa-server"></i> ${name}</div>
+                <div class="platform-name"><img class="platform-logo" src="/platform-icon/${type}" alt="" width="18" height="18"> ${name}</div>
                 <div class="platform-time">Unlinked</div>
                 <div class="progress-wrapper"><div class="progress-bar bar-${type}" style="width:0%"></div></div>
             </div>`;
@@ -178,7 +178,7 @@ html,body{width:100%;min-width:0}
             const label = platformData.status === "watched" ? "Watched"
                 : isEpisode && platformData.status === "unwatched" ? "Up Next" : "Unwatched";
             return `<div class="platform-badge badge-${type}">
-                <div class="platform-name"><i class="fa-solid fa-server"></i> ${name}</div>
+                <div class="platform-name"><img class="platform-logo" src="/platform-icon/${type}" alt="" width="18" height="18"> ${name}</div>
                 <div class="platform-time">${isUnwatched ? label : formatTime(platformData.resume)}<span>${duration ? " / " + formatTime(duration) : ""}</span></div>
                 <div class="progress-wrapper" role="progressbar" aria-label="${name} playback progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}"><div class="progress-bar bar-${type}" style="width:${pct}%"></div></div>
             </div>`;

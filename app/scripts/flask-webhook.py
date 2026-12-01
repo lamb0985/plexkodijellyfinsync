@@ -201,6 +201,17 @@ def brand_banner():
     image = (Path(__file__).resolve().parent / "brand-banner.png").read_bytes()
     return Response(image, mimetype="image/png")
 
+@app.route("/platform-icon/<name>", methods=["GET"])
+def platform_icon(name):
+    icons = {"plex": ("plex.png", "image/png"),
+             "kodi": ("kodi.svg", "image/svg+xml"),
+             "jellyfin": ("jellyfin.svg", "image/svg+xml")}
+    if name not in icons:
+        return "Unknown platform", 404
+    filename, mimetype = icons[name]
+    icon = Path(__file__).resolve().parent / "platform-icons" / filename
+    return Response(icon.read_bytes(), mimetype=mimetype)
+
 @app.route("/ui-modal.js", methods=["GET"])
 def ui_modal():
     script = (Path(__file__).resolve().parent / "webui-modal.js").read_text(encoding="utf-8")

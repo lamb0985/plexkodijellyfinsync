@@ -27,7 +27,7 @@
     <text x="398" y="259">TV up next</text>
   </g>
 
-  <g filter="url(#shadow)">
+  <g>
     <path d="M778 140h50M952 140h49" stroke="url(#track)" stroke-width="5" stroke-linecap="round"/>
     <path d="m823 134 7 6-7 6m174-12 7 6-7 6" fill="none" stroke="#a8bad5" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
     <path d="M1003 211H953M829 211h-50" stroke="#657d9f" stroke-width="3" stroke-linecap="round"/>
@@ -36,10 +36,53 @@
     <circle cx="904" cy="175" r="55" fill="#192f45" stroke="#2987b8" stroke-width="2"/>
     <circle cx="1075" cy="175" r="55" fill="#272545" stroke="#8562ca" stroke-width="2"/>
   </g>
-  <!-- Simple, original marks evoke the three platforms without embedding external images. -->
-  <path d="M719 147h17l18 28-18 28h-17l18-28Z" fill="#e8b340"/>
-  <g fill="#55b9ec"><path d="m894 145 13-13 13 13-13 13Z"/><path d="m872 170 13-13 13 13-13 13Z"/><path d="m916 170 13-13 13 13-13 13Z"/><path d="m894 195 13-13 13 13-13 13Z"/></g>
-  <g fill="none" stroke="#ae8cf2" stroke-width="6" stroke-linejoin="round"><path d="m1075 143 24 42h-48Z"/><path d="m1075 157 16 28h-32Z"/></g>
+  <!-- Official platform artwork sourced from Plex, Kodi, and Jellyfin. -->
+  <svg x="704" y="134" width="58" height="82" viewBox="275 27 86 132"><path d="M319.04 147.716H279.192L316.651 92.2967L279.192 36.8282H319.04L356.498 92.2967L319.04 147.716Z" fill="#F7C600"/></svg>
+  <svg x="868" y="139" width="72" height="72" viewBox="0 0 256 256">
+<style type="text/css">
+	.st0{fill:none;}
+	.st1{fill-rule:evenodd;clip-rule:evenodd;fill:url(#Border_00000101104235666603682920000002035333013992593321_);}
+	.st2{fill-rule:evenodd;clip-rule:evenodd;fill:url(#Kodi_00000034792859328757966830000000135640982814228155_);}
+</style>
+<rect id="Boundary_Box" class="st0" width="256" height="256"/>
+<linearGradient id="Border_00000015318469695191313500000001378236376235353531_" gradientUnits="userSpaceOnUse" x1="-351.5" y1="457.5287" x2="-351.5" y2="341.4705" gradientTransform="matrix(2 0 0 -2 831 927)">
+	<stop  offset="0" style="stop-color:#FEFEFE"/>
+	<stop  offset="1" style="stop-color:#DFDFDF"/>
+</linearGradient>
+<path id="Border" style="fill-rule:evenodd;clip-rule:evenodd;fill:url(#Border_00000015318469695191313500000001378236376235353531_);" d="
+	M17.3,114.9l97.6-97.6c7.2-7.2,19-7.2,26.2,0l97.6,97.6c7.2,7.2,7.2,19,0,26.2l-97.6,97.6c-7.2,7.2-19,7.2-26.2,0l-97.6-97.6
+	C10.1,133.9,10.1,122.1,17.3,114.9z"/>
+<linearGradient id="Kodi_00000070798206131893957420000016692771746482146463_" gradientUnits="userSpaceOnUse" x1="-351.4952" y1="450.368" x2="-351.4952" y2="348.632" gradientTransform="matrix(2 0 0 -2 831 927)">
+	<stop  offset="0" style="stop-color:#33ADDD"/>
+	<stop  offset="1" style="stop-color:#148FBF"/>
+</linearGradient>
+<path id="Kodi" style="fill-rule:evenodd;clip-rule:evenodd;fill:url(#Kodi_00000070798206131893957420000016692771746482146463_);" d="
+	M61.6,96.1c0-4.4-2.1-6.4-4-4.4l-31.3,31.3c-2.8,2.8-2.8,7.3,0,10.1l31.3,31.3c1.9,1.9,4,0,4-4.4L61.6,96.1z M152.5,123l33.6-33.6
+	c2.8-2.8,7.3-2.8,10.1,0l33.6,33.6c2.8,2.8,2.8,7.3,0,10.1l-33.6,33.6c-2.8,2.8-7.3,2.8-10.1,0L152.5,133
+	C149.7,130.3,149.7,125.7,152.5,123z M89.4,186.1l33.6-33.6c2.8-2.8,7.3-2.8,10.1,0l33.6,33.6c2.8,2.8,2.8,7.3,0,10.1L133,229.7
+	c-2.8,2.8-7.3,2.8-10.1,0l-33.6-33.6C86.6,193.4,86.6,188.8,89.4,186.1z M88.5,65.8c0-3.5,1-6,3.4-8.5c10.4-10.4,20.7-20.7,31-31.1
+	c2.8-2.8,7.3-2.8,10.1,0l33.6,33.6c2.8,2.8,2.8,7.3,0,10.1c-24.8,24.8-49.5,49.5-74.3,74.3c-1.9,1.9-3.8,0-3.8-4.4L88.5,65.8
+	L88.5,65.8z"/>
+</svg>
+  <svg x="1039" y="139" width="72" height="72" viewBox="0 0 72 72">
+<g clip-path="url(#clip0_2138_3705)">
+<path d="M24.2116 49.1581C22.6599 46.0424 32.8378 27.5879 35.9999 27.5879C39.1666 27.5895 49.3228 46.0764 47.7882 49.1581C46.2536 52.2398 25.7632 52.2738 24.2116 49.1581Z" fill="url(#paint0_linear_2138_3705)"/>
+<path fill-rule="evenodd" clip-rule="evenodd" d="M0.481861 64.9951C-4.19479 55.6047 26.4765 0 36 0C45.5328 0 76.153 55.713 71.5274 64.9951C66.9018 74.2773 5.15852 74.3856 0.481861 64.9951ZM12.7358 56.847C15.8005 62.9995 56.2536 62.9314 59.2843 56.847C62.3149 50.761 42.2515 14.2605 36.0093 14.2605C29.767 14.2605 9.67118 50.6944 12.7358 56.847Z" fill="url(#paint1_linear_2138_3705)"/>
+</g>
+<defs>
+<linearGradient id="paint0_linear_2138_3705" x1="11.9999" y1="30.0006" x2="71.9989" y2="63.0024" gradientUnits="userSpaceOnUse">
+<stop stop-color="#AA5CC3"/>
+<stop offset="1" stop-color="#00A4DC"/>
+</linearGradient>
+<linearGradient id="paint1_linear_2138_3705" x1="12" y1="29.9992" x2="71.999" y2="63.001" gradientUnits="userSpaceOnUse">
+<stop stop-color="#AA5CC3"/>
+<stop offset="1" stop-color="#00A4DC"/>
+</linearGradient>
+<clipPath id="clip0_2138_3705">
+<rect width="72" height="72" fill="white"/>
+</clipPath>
+</defs>
+</svg>
   <g font-family="DejaVu Sans,Arial,sans-serif" font-size="14" font-weight="700" letter-spacing="2.5" text-anchor="middle">
     <text x="733" y="263" fill="#e8b340">PLEX</text>
     <text x="904" y="263" fill="#55b9ec">KODI</text>

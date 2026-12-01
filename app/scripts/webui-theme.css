@@ -90,6 +90,8 @@ body, body:has(.pkjs-app) { background: var(--ui-bg); }
   border: 0; border-radius: 0; background: transparent;
 }
 .platform-badge .platform-name { min-width: 0; color: var(--platform); font-size: 13px; }
+.platform-badge .platform-name { display:flex; align-items:center; gap:5px; }
+.platform-badge .platform-logo { display:block; flex:none; width:18px; height:18px; object-fit:contain; }
 .platform-badge .platform-time { margin: 0; color: var(--ui-text); font-size: 13px; white-space: nowrap; }
 .platform-badge .platform-time span { color: var(--ui-text); }
 .platform-badge .progress-wrapper {

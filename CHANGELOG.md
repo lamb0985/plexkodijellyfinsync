@@ -2,6 +2,14 @@
 
 Changes are listed here with links to the corresponding GitHub commits. This file starts with the restored single-script release; earlier history is available in [GitHub's commit history](https://github.com/lamb0985/plexkodijellyfinsync/commits/main).
 
+## 2026-11-30 — Official platform artwork
+
+- Center the official Plex, Kodi, and Jellyfin symbols in the project banner shown in every Web UI header and at the top of the GitHub README.
+- Replace generic platform symbols in Dashboard playback rows with those marks while keeping their existing platform colors and log output colors.
+- Update the project icon SVG and PNG, banner SVG and PNG, and the banner PNG served by the container.
+
+Rollback: `0a077a598985b216979c7d4bf19c6a471f013131` (`rollback/pre-official-icons-20261130`). The previous Docker image is `lamb0985/plexkodijellyfinsync:sha-0a077a598985b216979c7d4bf19c6a471f013131`.
+
 ## 2026-11-24 — Add live sync summary to shared header
 
 - Place Continue Watching, On Deck, and Platforms Aligned counts between the linked banner and controls on Dashboard, Logs, Status, and Env. The counts read the existing `/status` saved state, refresh while the page is visible, and use the Dashboard's in-progress and up-next criteria.
