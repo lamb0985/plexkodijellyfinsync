@@ -1,7 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 256 256" role="img" aria-label="Plex Kodi Jellyfin Sync platform icon">
-  <rect width="256" height="256" rx="44" fill="#101827"/>
+  <rect width="256" height="256" rx="44" fill="#0a192e"/>
   <path d="M0 205H256" stroke="#344362" stroke-width="2" opacity=".45"/>
-  <g fill="none" stroke-width="2"><circle cx="48" cy="126" r="37" stroke="#F7C600"/><circle cx="128" cy="126" r="37" stroke="#48B6E5"/><circle cx="208" cy="126" r="37" stroke="#A882E4"/></g>
+  <defs><filter id="neon" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4"/></filter></defs>
+  <g fill="none" stroke-width="5" filter="url(#neon)" opacity=".8"><circle cx="48" cy="126" r="37" stroke="#ffc900"/><circle cx="128" cy="126" r="37" stroke="#00d5ff"/><circle cx="208" cy="126" r="37" stroke="#d372ff"/></g>
+  <g fill="none" stroke-width="2.5"><circle cx="48" cy="126" r="37" stroke="#ffc900"/><circle cx="128" cy="126" r="37" stroke="#00d5ff"/><circle cx="208" cy="126" r="37" stroke="#d372ff"/></g>
   <path d="M84 125h8m76 0h8" stroke="#93A9C9" stroke-width="2" stroke-linecap="round"/>
   <svg x="34" y="104" width="28" height="44" viewBox="275 27 86 132"><path d="M319.04 147.716H279.192L316.651 92.2967L279.192 36.8282H319.04L356.498 92.2967L319.04 147.716Z" fill="#F7C600"/></svg>
   <svg x="104" y="102" width="48" height="48" viewBox="0 0 256 256">

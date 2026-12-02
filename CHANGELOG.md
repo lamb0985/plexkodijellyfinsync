@@ -2,6 +2,14 @@
 
 Changes are listed here with links to the corresponding GitHub commits. This file starts with the restored single-script release; earlier history is available in [GitHub's commit history](https://github.com/lamb0985/plexkodijellyfinsync/commits/main).
 
+## 2026-12-02 — Use supplied three-way neon banner
+
+- Replace the Web UI banner on Dashboard, Logs, Status, and Env with the supplied artwork, cropped to the rounded banner boundary. Keep the GitHub link and responsive header behavior.
+- Show the same banner in the GitHub README. Update the alternate SVG asset to render that exact PNG, and tune the small project icon to the banner's neon blue background and platform rings.
+- Preserve the official Dashboard platform icons, platform progress colors, and log output styling.
+
+Rollback: `758b4ed1314c0ec062a68dc3f0fbb98de4a749c6` (`rollback/pre-neon-banner-20261202`). The previous Docker image is `lamb0985/plexkodijellyfinsync:sha-758b4ed1314c0ec062a68dc3f0fbb98de4a749c6`.
+
 ## 2026-11-30 — Official platform artwork
 
 - Center the official Plex, Kodi, and Jellyfin symbols in the project banner shown in every Web UI header and at the top of the GitHub README.

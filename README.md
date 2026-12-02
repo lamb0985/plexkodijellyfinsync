@@ -1,4 +1,4 @@
-![Plex Kodi Jellyfin Sync banner](assets/banner.svg)
+![Plex Kodi Jellyfin Sync banner](assets/banner.png)
 
 # Plex Kodi Jellyfin Sync
 
