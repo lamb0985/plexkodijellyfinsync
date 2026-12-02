@@ -2,6 +2,15 @@
 
 Changes are listed here with links to the corresponding GitHub commits. This file starts with the restored single-script release; earlier history is available in [GitHub's commit history](https://github.com/lamb0985/plexkodijellyfinsync/commits/main).
 
+## 2026-12-02 — Align documentation, template, and Dashboard wording
+
+- Document the current HTTP routes and methods, Status and Env dialogs, header counts, asset roles, and current platform colors. Remove references to the retired command input and command socket.
+- Remove unused Flask URL variables and the nonexistent `/cachereset` reference from the example `.env` template; installed host `.env` files are untouched. Clarify that Flask runs from `/app/scripts` while the sync script runs from `/scripts`.
+- Use **On Deck | Next Up** in the Dashboard heading and episode badges. Clarify the Platforms Aligned caption on all four pages; it compares status and resume position.
+- Correct the Compose port comment. Keep `POST /plex` for unauthenticated Plex webhooks.
+
+Previous source/image commit: `d2100f891b946bac97bcd99bbbfb5fa563a0fd42`.
+
 ## 2026-12-02 — Match Dashboard platform accents to the banner
 
 - Use Plex gold `#F7C600`, Kodi cyan `#00D5FF`, and Jellyfin purple `#D372FF` for the Dashboard platform names and progress bars. Leave the official platform icons and log output colors unchanged.

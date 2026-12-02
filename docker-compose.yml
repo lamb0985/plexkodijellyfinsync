@@ -16,5 +16,5 @@ services:
       - <pathtoappdata>/plexkodijellyfinsync/scripts:/scripts        # Mount scripts folder (optional, auto-copied)
       - /etc/localtime:/etc/localtime:ro
     ports:
-      - "5000:5000"               # If your app exposes a Flask server
+      - "5000:5000"               # Flask Web UI, API, and Plex webhook
     network_mode: bridge
