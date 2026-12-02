@@ -2,6 +2,13 @@
 
 Changes are listed here with links to the corresponding GitHub commits. This file starts with the restored single-script release; earlier history is available in [GitHub's commit history](https://github.com/lamb0985/plexkodijellyfinsync/commits/main).
 
+## 2026-12-02 — Match Dashboard platform accents to the banner
+
+- Use Plex gold `#F7C600`, Kodi cyan `#00D5FF`, and Jellyfin purple `#D372FF` for the Dashboard platform names and progress bars. Leave the official platform icons and log output colors unchanged.
+- Keep the Dashboard's fallback styles and shared Web UI stylesheet in agreement.
+
+Rollback: `3100e4739deb077676c80e54c01ed1dd4e7e01c5` (`rollback/pre-dashboard-platform-colors-20261202`). The prior Docker image is `lamb0985/plexkodijellyfinsync:sha-3100e4739deb077676c80e54c01ed1dd4e7e01c5`.
+
 ## 2026-12-02 — Use supplied three-way neon banner
 
 - Replace the Web UI banner on Dashboard, Logs, Status, and Env with the supplied artwork, cropped to the rounded banner boundary. Keep the GitHub link and responsive header behavior.

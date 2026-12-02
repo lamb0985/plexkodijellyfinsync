@@ -153,9 +153,9 @@ body, body:has(.pkjs-app) { background: var(--ui-bg); }
 }
 
 /* Shared header depth and log-matched platform colors. */
-.plex-word, .badge-plex { --platform: #f1fa8c; }
-.kodi-word, .badge-kodi { --platform: #8be9fd; }
-.jellyfin-word, .badge-jellyfin { --platform: #bd93f9; }
+.badge-plex { --platform: #f7c600; }
+.badge-kodi { --platform: #00d5ff; }
+.badge-jellyfin { --platform: #d372ff; }
 .plex-word { color: #f1fa8c; }
 .kodi-word { color: #8be9fd; }
 .jellyfin-word { color: #bd93f9; }
