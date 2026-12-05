@@ -2,6 +2,13 @@
 
 Changes are listed here with links to the corresponding GitHub commits. This file starts with the restored single-script release; earlier history is available in [GitHub's commit history](https://github.com/lamb0985/plexkodijellyfinsync/commits/main).
 
+## 2026-12-04 — Refresh three-way sync banner
+
+- Update the README and web UI banner with platform-origin arrow colors: Plex gold and Kodi cyan toward the right, Jellyfin purple and Kodi cyan toward the left.
+- Use a white separator bullet, green Sync title, and cyan sync icon in the banner badge. Keep the PNG and SVG assets aligned with the bundled web UI image.
+
+Rollback: `rollback/pre-banner-arrow-colors-20261204` (previous `main` at `f0478cba16aa796a54b2e6e55357d2dd5d8d8cfc`).
+
 ## 2026-12-02 — Align documentation, template, and Dashboard wording
 
 - Document the current HTTP routes and methods, Status and Env dialogs, header counts, asset roles, and current platform colors. Remove references to the retired command input and command socket.
