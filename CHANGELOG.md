@@ -2,6 +2,15 @@
 
 Changes are listed here with links to the corresponding GitHub commits. This file starts with the restored single-script release; earlier history is available in [GitHub's commit history](https://github.com/lamb0985/plexkodijellyfinsync/commits/main).
 
+## 2026-12-05 — Recover stale Plex IDs safely
+
+- When a saved Plex rating key no longer maps to the expected relative media path, search for that exact path and use the current rating key. Check every media version and reject ambiguous paths shared by distinct Plex items.
+- If the expected path is absent, skip syncing that item and retain its previous state for a later retry; never apply the old rating key to a different file.
+- Serialize scheduled, webhook and manual sync processes with a process lock. Reject Reset while a sync is active, so it cannot clear a state file during an in-flight run.
+- Report failed sync command exit codes instead of printing a misleading completion line. Keep the scheduled container loop alive for the next interval after a failure.
+
+Rollback: `rollback/pre-stale-plex-id-recovery-20261205` (previous `main` at `bd2fda6c78b72cbca9656c20d132bccbd754539d`). The previous Docker image is `lamb0985/plexkodijellyfinsync:sha-bd2fda6c78b72cbca9656c20d132bccbd754539d`.
+
 ## 2026-12-04 — Refresh three-way sync banner
 
 - Update the README and web UI banner with platform-origin arrow colors: Plex gold and Kodi cyan toward the right, Jellyfin purple and Kodi cyan toward the left.

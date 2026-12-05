@@ -8,6 +8,7 @@ import secrets
 import tempfile
 import stat
 import hashlib
+import fcntl
 from io import StringIO
 from flask import Flask, request, jsonify, Response, session, render_template_string, make_response
 from flask_socketio import SocketIO
@@ -154,13 +155,17 @@ def run_command_logged(cmd, columns=None):
         env["COLUMNS"] = str(width)
     with open(LOG_FILE, "a") as f:
         process = subprocess.Popen(["bash", "-c", cmd], stdout=f, stderr=subprocess.STDOUT, env=env)
-        process.wait()
-    console.print(f"▶ Finished command: {cmd}")
+        return_code = process.wait()
+    if return_code:
+        console.print(f"[red]❌ Command failed (exit {return_code}): {cmd}[/red]")
+    else:
+        console.print(f"▶ Finished command: {cmd}")
+    return return_code
 
 def run_sync_script(columns=None):
     try:
-        run_command_logged(f"python {SYNC_SCRIPT_FILE} --fetched", columns)
-        console.print("▶ Manual sync triggered")
+        if run_command_logged(f"python {SYNC_SCRIPT_FILE} --fetched", columns) == 0:
+            console.print("▶ Manual sync completed")
     except Exception as e:
         console.print(f"[red]Error starting sync:[/red] {e}")
 
@@ -261,8 +266,13 @@ def sync():
 #@requires_auth
 def reset_sync():
     try:
-        with open(SYNC_STATE_FILE, "w") as f:
-            json.dump({}, f, indent=2)
+        with open("/tmp/plexkodijellyfinsync.lock", "a+") as sync_lock:
+            try:
+                fcntl.flock(sync_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return jsonify({"error": "Sync is running; try Reset again when it finishes"}), 409
+            with open(SYNC_STATE_FILE, "w") as f:
+                json.dump({}, f, indent=2)
         console.print("Sync states reset")
         threading.Thread(target=run_sync_script, args=(valid_log_columns(request.args.get("columns")),), daemon=True).start()
         return jsonify({"status": "Sync state reset, sync started"}), 200

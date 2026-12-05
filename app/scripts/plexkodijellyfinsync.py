@@ -4,6 +4,8 @@ import json
 import time
 import traceback
 import argparse
+import sys
+import fcntl
 from pathlib import Path
 from datetime import timedelta
 from datetime import datetime
@@ -345,21 +347,35 @@ def fetch_previous_item(platform, rel_path, previous_entry, plex=None, jellyfin=
         return None
 
     if platform == "plex":
-        item = plex.fetchItem(item_id)
-        if not item.media or not item.media[0].parts:
-            raise RuntimeError(f"Saved Plex item {item_id} has no media path: {rel_path}")
-        abs_path = item.media[0].parts[0].file
-        if normalize_path(abs_path, PLEX_MEDIA_ROOT) != rel_path:
-            raise RuntimeError(f"Saved Plex ID {item_id} no longer matches path: {rel_path}")
-        return {
-            "platform": "plex", "item_id": item.ratingKey,
-            "ratingKey": item.ratingKey, "title": item.title or "-",
-            "combined_title": combined_title(item), "media_type": item.type,
-            "resume": int(item.viewOffset or 0) // 1000,
-            "duration": int(item.duration or 0) // 1000,
-            "playcount": item.viewCount or 0,
-            "abs_path": abs_path, "rel_path": rel_path,
-        }
+        try:
+            item = plex.fetchItem(item_id)
+        except Exception as exc:
+            console.print(f"[yellow]⚠️ Saved Plex ID {item_id} could not be fetched ({exc}); checking its path[/]")
+            item = None
+        if item:
+            for media in item.media or []:
+                for part in media.parts or []:
+                    abs_path = part.file
+                    if abs_path and normalize_path(abs_path, PLEX_MEDIA_ROOT) == rel_path:
+                        return {
+                            "platform": "plex", "item_id": item.ratingKey,
+                            "ratingKey": item.ratingKey, "title": item.title or "-",
+                            "combined_title": combined_title(item), "media_type": item.type,
+                            "resume": int(item.viewOffset or 0) // 1000,
+                            "duration": int(item.duration or 0) // 1000,
+                            "playcount": item.viewCount or 0,
+                            "abs_path": abs_path, "rel_path": rel_path,
+                        }
+
+        # Plex may assign a new ratingKey after a rescan or replacement. Only
+        # adopt an item found at the exact expected media path.
+        match = fetch_items("plex", plex=plex, plex_media_root=PLEX_MEDIA_ROOT,
+                            target_rel_path=rel_path).get(rel_path)
+        if match:
+            console.print(f"[yellow]⚠️ Plex ID for {rel_path} changed: {item_id} → {match['ratingKey']}[/]")
+            return match
+        console.print(f"[yellow]⚠️ Plex path unresolved; leaving saved state unchanged: {rel_path}[/]")
+        return None
 
     if platform == "jellyfin":
         response = requests.get(
@@ -537,6 +553,22 @@ def fetch_items(
             cache = getattr(fetch_items, "_plex_target_index", {})
             if cache_key not in cache:
                 index = {}
+                def index_media(item_type, item):
+                    for media in item.media or []:
+                        for part in media.parts or []:
+                            abs_path = part.file
+                            if not abs_path:
+                                continue
+                            path = normalize_path(abs_path, plex_media_root)
+                            previous = index.get(path)
+                            if path in index and (previous is None or
+                                                  str(previous[1].ratingKey) != str(item.ratingKey)):
+                                # Never choose between distinct Plex items
+                                # claiming the same media file.
+                                index[path] = None
+                            else:
+                                index[path] = (item_type, item, abs_path)
+
                 for lib in plex.library.sections():
                     if lib.title in PLEX_EXCLUDE_LIBRARIES:
                         continue
@@ -548,26 +580,22 @@ def fetch_items(
                         if lib.type == "show":
                             for show in lib.all():
                                 for ep in show.episodes():
-                                    if not ep or not ep.media or not ep.media[0].parts:
-                                        continue
-                                    abs_path = ep.media[0].parts[0].file
-                                    rel_path = normalize_path(abs_path, plex_media_root)
-                                    index.setdefault(rel_path, ("show", ep, abs_path))
+                                    if ep:
+                                        index_media("show", ep)
 
                         # Handle Movies
                         elif lib.type == "movie":
                             for movie in lib.all():
-                                if not movie or not movie.media or not movie.media[0].parts:
-                                    continue
-                                abs_path = movie.media[0].parts[0].file
-                                rel_path = normalize_path(abs_path, plex_media_root)
-                                index.setdefault(rel_path, ("movie", movie, abs_path))
+                                if movie:
+                                    index_media("movie", movie)
 
                     except Exception as e:
                         console.print(f"[yellow]⚠️ Plex scan failed in {lib.title}: {e}")
                 cache[cache_key] = index
                 fetch_items._plex_target_index = cache
 
+            if target_rel_path in cache[cache_key] and cache[cache_key][target_rel_path] is None:
+                raise RuntimeError(f"Multiple Plex items match path: {target_rel_path}")
             match = cache[cache_key].get(target_rel_path)
             if match:
                 item_type, item, abs_path = match
@@ -934,6 +962,11 @@ def sync_logic(
         # disappears from the initial Continue Watching / resume feeds.
         if previous_entry and not plex_item and (previous_entry.get("plex") or {}).get("ratingKey"):
             plex_item = fetch_previous_item("plex", rel_path, previous_entry, plex=plex)
+            if plex_item is None:
+                # A stale ID must not sync a different movie or erase this
+                # path's previous snapshot while Plex cannot resolve it.
+                updated_sync_state[rel_path] = previous_entry
+                continue
             plex_items[rel_path] = plex_item
         if previous_entry and not jellyfin_item and (previous_entry.get("jellyfin") or {}).get("id"):
             jellyfin_item = fetch_previous_item("jellyfin", rel_path, previous_entry, jellyfin=jellyfin)
@@ -2279,11 +2312,21 @@ def main():
 
     except KeyboardInterrupt:
         console.print("[yellow]Interrupted by user[/yellow]")
+        return 130
 
     except Exception as e:
         console.print(f"[red]❌ Fatal error: {e}[/red]")
         traceback.print_exc()
+        return 1
 
 
 if __name__ == "__main__":
-    main()
+    # The scheduled loop, manual Sync, Reset and Plex webhook all launch this
+    # script separately. A process lock prevents concurrent state writes.
+    with open("/tmp/plexkodijellyfinsync.lock", "a+") as sync_lock:
+        try:
+            fcntl.flock(sync_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            console.print("[yellow]⚠️ Sync already running; skipping overlapping request[/]")
+            sys.exit(75)
+        sys.exit(main())

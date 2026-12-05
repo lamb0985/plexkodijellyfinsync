@@ -57,7 +57,9 @@ su appuser -c "umask $UMASK && python3 /app/scripts/flask-webhook.py &"
 
 echo "🔁 Starting main sync loop every 15 minutes..."
 while true; do
-  su appuser -c "umask $UMASK && python3 /scripts/plexkodijellyfinsync.py"
+  if ! su appuser -c "umask $UMASK && python3 /scripts/plexkodijellyfinsync.py"; then
+    echo "❌ Scheduled sync failed; retrying at the next interval"
+  fi
   sleep 900
 done
 
