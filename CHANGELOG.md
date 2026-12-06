@@ -2,6 +2,14 @@
 
 Changes are listed here with links to the corresponding GitHub commits. This file starts with the restored single-script release; earlier history is available in [GitHub's commit history](https://github.com/lamb0985/plexkodijellyfinsync/commits/main).
 
+## 2026-12-06 — Match renamed movie files within their own library
+
+- Migrate a saved movie path to a single playable replacement in the exact same movie folder, using current resume items or a targeted Kodi movie-folder lookup. Ignore trailer files and refuse ambiguous choices.
+- Keep `movies/` and `4k/` as separate tracked movies even when their folder names contain the same TMDB ID. An unresolved old HD entry no longer aborts the distinct active 4K item's sync.
+- Resolve stale Jellyfin IDs by verifying the expected path, mirroring the Plex recovery behavior. Preserve unresolved snapshots for a later retry instead of stopping the full run.
+
+Rollback: `rollback/pre-movie-folder-recovery-20261206` (previous `main` at `01cb5eba4466ed2e19a1af34c69815b4fb8675d1`). The previous Docker image is `lamb0985/plexkodijellyfinsync:sha-01cb5eba4466ed2e19a1af34c69815b4fb8675d1`.
+
 ## 2026-12-05 — Recover stale Plex IDs safely
 
 - When a saved Plex rating key no longer maps to the expected relative media path, search for that exact path and use the current rating key. Check every media version and reject ambiguous paths shared by distinct Plex items.

@@ -6,6 +6,7 @@ import traceback
 import argparse
 import sys
 import fcntl
+import re
 from pathlib import Path
 from datetime import timedelta
 from datetime import datetime
@@ -228,6 +229,69 @@ def is_cleared_movie(entry):
         )
     )
 
+
+def movie_folder_key(rel_path):
+    """Keep HD and 4K libraries separate when matching a renamed movie file."""
+    folders = rel_path.replace("\\", "/").split("/")[:-1]
+    ids = {match.group(1) for folder in folders
+           for match in re.finditer(r"\{tmdb-(\d+)\}", folder, re.IGNORECASE)}
+    return "/".join(folders) if len(ids) == 1 and len(folders) >= 2 else None
+
+
+def is_trailer_path(rel_path):
+    stem = Path(rel_path).stem.casefold()
+    return bool(re.search(r"(?:^|[-_.\s])trailer$", stem))
+
+
+def kodi_movie_paths_in_folder(kodi_db, kodi_media_root, folder):
+    """Find playable movie records in exactly this Kodi library folder."""
+    abs_folder = denormalize_path(folder, kodi_media_root).rstrip("/") + "/"
+    with kodi_db.cursor() as cursor:
+        cursor.execute("""
+            SELECT f.strFilename
+            FROM movie m
+            JOIN files f ON m.idFile = f.idFile
+            JOIN path p ON f.idPath = p.idPath
+            WHERE p.strPath = %s
+        """, (abs_folder,))
+        return {folder + "/" + row["strFilename"] for row in cursor.fetchall()
+                if row.get("strFilename") and not is_trailer_path(row["strFilename"])}
+
+
+def migrate_movie_paths(previous_state, *current_item_sets,
+                        kodi_db=None, kodi_media_root=None):
+    """Move a snapshot only to a unique file in the same movie folder."""
+    current_by_folder = defaultdict(set)
+    for items in current_item_sets:
+        for path, item in items.items():
+            if item.get("media_type") == "movie" and not is_trailer_path(path):
+                folder = movie_folder_key(path)
+                if folder:
+                    current_by_folder[folder].add(path)
+
+    prior_by_folder = defaultdict(list)
+    for path, entry in previous_state.items():
+        if not any((entry.get(name) or {}).get("media_type") == "movie"
+                   for name in ("plex", "kodi", "jellyfin")):
+            continue
+        folder = movie_folder_key(path)
+        if folder:
+            prior_by_folder[folder].append(path)
+
+    migrated = previous_state.copy()
+    for folder, old_paths in prior_by_folder.items():
+        candidates = current_by_folder[folder]
+        if not candidates and kodi_db and kodi_media_root:
+            candidates = kodi_movie_paths_in_folder(kodi_db, kodi_media_root, folder)
+        if len(old_paths) != 1 or len(candidates) != 1:
+            continue
+        old_path = old_paths[0]
+        new_path = next(iter(candidates))
+        if old_path != new_path and new_path not in migrated:
+            migrated[new_path] = migrated.pop(old_path)
+            console.print(f"[yellow]⚠️ Movie file changed in {folder}: {old_path} → {new_path}[/]")
+    return migrated
+
 # Load sync state from the last known state file (for delta syncing)
 def load_sync_state():
     if os.path.exists(SYNC_STATE_FILE):
@@ -378,27 +442,39 @@ def fetch_previous_item(platform, rel_path, previous_entry, plex=None, jellyfin=
         return None
 
     if platform == "jellyfin":
-        response = requests.get(
-            f"{jellyfin.server}/Users/{jellyfin.user_id}/Items/{item_id}",
-            headers={"Authorization": f'MediaBrowser Token="{jellyfin.token}"'},
-            timeout=10,
-        )
-        response.raise_for_status()
-        item = response.json()
-        abs_path = item.get("Path")
-        if not abs_path or normalize_path(abs_path, JELLYFIN_MEDIA_ROOT) != rel_path:
-            raise RuntimeError(f"Saved Jellyfin ID {item_id} no longer matches path: {rel_path}")
-        userdata = item.get("UserData") or {}
-        return {
-            "platform": "jellyfin", "item_id": item.get("Id"),
-            "id": item.get("Id"), "title": item.get("Name") or "-",
-            "combined_title": combined_title(item),
-            "media_type": (item.get("Type") or "").lower(),
-            "resume": int((userdata.get("PlaybackPositionTicks") or 0) // 10_000_000),
-            "duration": int((item.get("RunTimeTicks") or 0) // 10_000_000),
-            "playcount": userdata.get("PlayCount") or 0,
-            "abs_path": abs_path, "rel_path": rel_path,
-        }
+        try:
+            response = requests.get(
+                f"{jellyfin.server}/Users/{jellyfin.user_id}/Items/{item_id}",
+                headers={"Authorization": f'MediaBrowser Token="{jellyfin.token}"'},
+                timeout=10,
+            )
+            response.raise_for_status()
+            item = response.json()
+        except requests.RequestException as exc:
+            console.print(f"[yellow]⚠️ Saved Jellyfin ID {item_id} could not be fetched ({exc}); checking its path[/]")
+            item = None
+        if item:
+            abs_path = item.get("Path")
+            if abs_path and normalize_path(abs_path, JELLYFIN_MEDIA_ROOT) == rel_path:
+                userdata = item.get("UserData") or {}
+                return {
+                    "platform": "jellyfin", "item_id": item.get("Id"),
+                    "id": item.get("Id"), "title": item.get("Name") or "-",
+                    "combined_title": combined_title(item),
+                    "media_type": (item.get("Type") or "").lower(),
+                    "resume": int((userdata.get("PlaybackPositionTicks") or 0) // 10_000_000),
+                    "duration": int((item.get("RunTimeTicks") or 0) // 10_000_000),
+                    "playcount": userdata.get("PlayCount") or 0,
+                    "abs_path": abs_path, "rel_path": rel_path,
+                }
+        match = fetch_items("jellyfin", jellyfin=jellyfin,
+                            jellyfin_media_root=JELLYFIN_MEDIA_ROOT,
+                            target_rel_path=rel_path).get(rel_path)
+        if match:
+            console.print(f"[yellow]⚠️ Jellyfin ID for {rel_path} changed: {item_id} → {match['id']}[/]")
+            return match
+        console.print(f"[yellow]⚠️ Jellyfin path unresolved; leaving saved state unchanged: {rel_path}[/]")
+        return None
     return None
 
 
@@ -937,6 +1013,10 @@ def sync_logic(
     previous_sync_state = load_sync_state() or {}
     jellyfin_items = {path: item for path, item in jellyfin_items.items()
                       if item.get("media_type") in ("movie", "episode")}
+    previous_sync_state = migrate_movie_paths(previous_sync_state, plex_items,
+                                              kodi_items, jellyfin_items,
+                                              kodi_db=kodi_db,
+                                              kodi_media_root=kodi_media_root)
     updated_sync_state = {}  # New sync state we'll return
     sync_actions = []
     
@@ -970,12 +1050,17 @@ def sync_logic(
             plex_items[rel_path] = plex_item
         if previous_entry and not jellyfin_item and (previous_entry.get("jellyfin") or {}).get("id"):
             jellyfin_item = fetch_previous_item("jellyfin", rel_path, previous_entry, jellyfin=jellyfin)
+            if jellyfin_item is None:
+                updated_sync_state[rel_path] = previous_entry
+                continue
             jellyfin_items[rel_path] = jellyfin_item
         if previous_entry and not kodi_item and (previous_entry.get("kodi") or {}).get("idFile"):
             fetched = fetch_items("kodi", kodi_db=kodi_db, kodi_media_root=kodi_media_root, target_rel_path=rel_path)
             kodi_item = fetched.get(rel_path)
             if not kodi_item:
-                raise RuntimeError(f"Saved Kodi item could not be resolved: {rel_path}")
+                console.print(f"[yellow]⚠️ Kodi path unresolved; leaving saved state unchanged: {rel_path}[/]")
+                updated_sync_state[rel_path] = previous_entry
+                continue
             kodi_items[rel_path] = kodi_item
 
         # Gather previous info
