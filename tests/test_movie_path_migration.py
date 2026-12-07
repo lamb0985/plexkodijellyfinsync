@@ -95,7 +95,62 @@ class MovieMigrationTests(unittest.TestCase):
         self.assertNotIn(OLD_HD, state)
         self.assertIn(NEW_HD, state)
         self.assertEqual(state[NEW_HD]["kodi"]["idFile"], 22)
-        self.assertTrue(any(action["item_id"] == 22 for action in actions))
+        self.assertEqual(state[NEW_HD]["kodi"]["resume"], 60)
+        self.assertFalse(any(action["status"] == "unwatched" for action in actions))
+
+    def test_replacement_restores_saved_progress_instead_of_clearing_it(self):
+        prior = {name: {"media_type": "movie", "resume": 73,
+                        "status": "in_progress", "playcount": 0,
+                        "ratingKey" if name == "plex" else
+                        "idFile" if name == "kodi" else "id": key}
+                 for name, key in (("plex", 1), ("kodi", 2), ("jellyfin", "3"))}
+        items = [current(NEW_HD, name, key) for name, key in
+                 (("plex", 11), ("kodi", 12), ("jellyfin", "13"))]
+        for platform_items in items:
+            platform_items[NEW_HD]["resume"] = 0
+        with patch.object(sync, "load_sync_state", return_value={OLD_HD: prior}):
+            actions, state = sync.sync_logic(*items, None, None, None)
+        self.assertEqual(len(actions), 3)
+        self.assertTrue(all(a["action"] == "restore_replaced_movie" and
+                            a["status"] == "in_progress" and a["resume"] == 73
+                            for a in actions))
+        self.assertEqual(state[NEW_HD]["plex"]["ratingKey"], 11)
+        self.assertNotIn(OLD_HD, state)
+
+    def test_replacement_restores_saved_watched_state(self):
+        prior = {name: {"media_type": "movie", "resume": 0,
+                        "status": "watched", "playcount": 1,
+                        "ratingKey" if name == "plex" else
+                        "idFile" if name == "kodi" else "id": key}
+                 for name, key in (("plex", 1), ("kodi", 2), ("jellyfin", "3"))}
+        items = [current(NEW_HD, name, key) for name, key in
+                 (("plex", 11), ("kodi", 12), ("jellyfin", "13"))]
+        for platform_items in items:
+            platform_items[NEW_HD]["resume"] = 0
+        with patch.object(sync, "load_sync_state", return_value={OLD_HD: prior}):
+            actions, _ = sync.sync_logic(*items, None, None, None)
+        self.assertEqual(len(actions), 3)
+        self.assertTrue(all(a["status"] == "watched" for a in actions))
+
+    def test_unresolved_replacement_keeps_original_path_for_retry(self):
+        previous = {"plex": {"ratingKey": 1, "media_type": "movie",
+                             "resume": 73, "status": "in_progress"}}
+        with patch.object(sync, "load_sync_state", return_value={OLD_HD: previous}), \
+             patch.object(sync, "fetch_previous_item", return_value=None):
+            _, state = sync.sync_logic({}, current(NEW_HD, "kodi", 12), {},
+                                       object(), None, None)
+        self.assertEqual(state, {OLD_HD: previous})
+
+    def test_failed_update_is_returned_for_end_of_run_summary(self):
+        action = {"platform": "kodi", "item": None, "item_id": 12,
+                  "status": "in_progress", "resume": 73}
+        self.assertEqual(sync.sync_items([action]), [action])
+
+    def test_failed_replacement_keeps_old_snapshot_for_retry(self):
+        current_state = {NEW_HD: {"kodi": {"resume": 0}}}
+        action = {"action": "restore_replaced_movie", "item": {"rel_path": NEW_HD}}
+        result = sync.retain_failed_replacements(current_state, {OLD_HD: OLD_STATE}, [action])
+        self.assertEqual(result, {OLD_HD: OLD_STATE})
 
     def test_jellyfin_old_id_rebinds_only_at_expected_path(self):
         sync.JELLYFIN_MEDIA_ROOT = "/data/media"

@@ -2,6 +2,15 @@
 
 Changes are listed here with links to the corresponding GitHub commits. This file starts with the restored single-script release; earlier history is available in [GitHub's commit history](https://github.com/lamb0985/plexkodijellyfinsync/commits/main).
 
+## 2026-12-06 — Queue sync requests and monitor the web server
+
+- Queue Plex webhooks and manual requests behind an active sync, combining requests received during a run into one follow-up. Keep a pending marker in `/config` so an interrupted web process can resume it.
+- Expose `/healthz`, check it with Docker's health probe, and restart the container if the web server dies or stops responding.
+- List unsuccessful platform updates at the end of the sync log while keeping the scheduled container loop running.
+- Restore saved progress and watched status when a unique replacement movie is verified in the same library folder. Retain the old state for a retry if resolution or restoration fails; keep HD and 4K separate.
+
+Rollback: `rollback/pre-queued-sync-health-20261206` (previous `main` at `73f51edba2454c1aba98ffc6970d017ad23d08db`). The previous Docker image is `lamb0985/plexkodijellyfinsync:sha-73f51edba2454c1aba98ffc6970d017ad23d08db`.
+
 ## 2026-12-06 — Match renamed movie files within their own library
 
 - Migrate a saved movie path to a single playable replacement in the exact same movie folder, using current resume items or a targeted Kodi movie-folder lookup. Ignore trailer files and refuse ambiguous choices.

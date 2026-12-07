@@ -2,7 +2,7 @@
 
 # Plex Kodi Jellyfin Sync
 
-Sync movie and TV playback progress and watched status among **Plex, Kodi, and Jellyfin**. The container runs a sync, waits 15 minutes, then runs the next one. Flask serves the Web UI, API, and Plex webhook on port 5000.
+Sync movie and TV playback progress and watched status among **Plex, Kodi, and Jellyfin**. The container runs a sync, waits 15 minutes, then runs the next one. Flask serves the Web UI, API, and Plex webhook on port 5000. Web requests are queued and coalesced while a sync is running; one follow-up sync processes the latest state.
 
 ![Sync icon](assets/icon.svg) Plex, Kodi, and Jellyfin use the same media files. The sync script matches items by relative media path, compares each platform against its previous snapshot, and applies a single detected change to the others. Conflicting changes are reported and left for review. On Deck | Next Up is reserved for unwatched TV episodes; an unwatched movie is not labeled Next Up.
 
@@ -34,7 +34,7 @@ docker compose up -d
 docker logs -f plexkodijellyfinsync
 ```
 
-The example Compose file mounts only host `/config`, `/logs`, and `/scripts` directories; `/app` comes from the image. On each container start, the entrypoint refreshes `/scripts/plexkodijellyfinsync.py` from the image. The Flask server and dashboard run from `/app/scripts`, so pulling an older image restores their earlier versions without overwriting host-mounted web files. Local edits to the mounted main script will be overwritten on startup; edits to `/scripts/flask-webhook.py` or `/scripts/dashboard.html` do not affect the image-served Web UI. If an existing container mounts `/app`, remove that mount before updating. After pulling an image, recreate the container to use it. Preserve your own `/config/.env` and `/config/.last_sync_state.json`.
+The example Compose file mounts only host `/config`, `/logs`, and `/scripts` directories; `/app` comes from the image. On each container start, the entrypoint refreshes `/scripts/plexkodijellyfinsync.py` from the image. The Flask server and dashboard run from `/app/scripts`, so pulling an older image restores their earlier versions without overwriting host-mounted web files. Local edits to the mounted main script will be overwritten on startup; edits to `/scripts/flask-webhook.py` or `/scripts/dashboard.html` do not affect the image-served Web UI. If an existing container mounts `/app`, remove that mount before updating. After pulling an image, recreate the container to use it. Preserve your own `/config/.env` and `/config/.last_sync_state.json`. Docker checks the local `/healthz` endpoint every 30 seconds; the entrypoint exits for Docker to restart if the Flask process dies or stops responding.
 
 ### HTTP endpoints
 
@@ -46,9 +46,10 @@ The example Compose file mounts only host `/config`, `/logs`, and `/scripts` dir
 | GET, POST | `/env` | View and save `/config/.env`, also displayed in the Env dialog with `?modal=1`. Always requires the configured credentials; POST checks its form token and file version. |
 | GET | `/status` | Saved-state JSON; returns 404 when the state file does not exist. |
 | GET | `/api/logs` | Recent tail of the Flask log, up to 256 KiB. |
-| GET, POST | `/sync` | Start a manual sync in the background. |
-| GET, POST | `/reset` | Clear saved sync state and start a sync. |
-| POST | `/plex` | Receive a Plex webhook; pause, stop, scrobble, and view events trigger a sync. |
+| GET, POST | `/sync` | Queue a manual sync; overlapping requests are coalesced into a follow-up run. |
+| GET, POST | `/reset` | Clear saved sync state and queue a sync; returns 409 if a sync is running. |
+| POST | `/plex` | Receive a Plex webhook; pause, stop, scrobble, and view events queue a sync. |
+| GET | `/healthz` | Local web server liveness probe used by the Docker health check; accessible without UI authentication. |
 
 The Web UI also fetches `/brand-banner.png`, `/platform-icon/<name>` (plex, kodi, jellyfin), `/ui-theme.css`, `/ui-modal.js`, and `/webui-summary.js`. Socket.IO carries log-width reporting and live log updates; it does not accept commands. `/tracker` and `/cachereset` are not routes. Configure the Plex webhook to point to the container's reachable `http://YOUR_HOST:5000/plex` address.
 
@@ -71,7 +72,8 @@ See the [Changelog](CHANGELOG.md) for the exact edits and verification in each d
 - The Rich console output retains the connection messages, On Deck | Next Up, each platform's Continue Watching or In Progress table, comparison, and results.
 - The Web UI renders the Rich colors from web-triggered syncs and sizes new output to the current log panel width. Resizing does not reflow earlier log lines; narrow windows can scroll horizontally.
 - Sync state is stored at `SYNC_STATE_FILE` (normally `/config/.last_sync_state.json`).
-- A renamed movie file can retain its saved sync history when a single playable replacement is found in the **same library and movie folder**. A `movies/` item is never matched to a `4k/` item solely because both folders have the same TMDB tag. Trailer files are ignored as replacement candidates. If the old HD path is unresolved, it cannot stop a separate 4K item from syncing.
+- A renamed movie file can retain its saved sync history when a single playable replacement is found in the **same library and movie folder**. Saved progress or watched status is restored on the replacement if its new library IDs start unwatched. If restoration fails or a saved item cannot yet be resolved, the old path stays in state for another attempt. A `movies/` item is never matched to a `4k/` item solely because both folders have the same TMDB tag. Trailer files are ignored as replacement candidates. If the old HD path is unresolved, it cannot stop a separate 4K item from syncing.
+- Web requests use a single pending marker in `/config/.sync_requested`. Requests received during a run yield one follow-up run; the marker survives a web process restart until that run finishes. Individual platform update failures are listed at the end of the run and do not stop the container.
 - The source here excludes private `.env` files and runtime logs. The template lists settings read by the current application; removing obsolete template entries does not edit an existing host `.env` file.
 - `assets/banner.png` is the README banner; the identical `app/scripts/brand-banner.png` is served by the container. `assets/banner.svg` embeds the same PNG as a compatibility image, not editable vector paths. `assets/icon.svg` is the small README icon and `assets/icon-32.png` is an optional 32-pixel export.
 - See [LICENSE](LICENSE) for the MIT license. Plex, Kodi, and Jellyfin names and logos belong to their respective owners; this independent project is not affiliated with them.

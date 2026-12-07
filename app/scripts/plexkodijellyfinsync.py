@@ -259,7 +259,7 @@ def kodi_movie_paths_in_folder(kodi_db, kodi_media_root, folder):
 
 
 def migrate_movie_paths(previous_state, *current_item_sets,
-                        kodi_db=None, kodi_media_root=None):
+                        kodi_db=None, kodi_media_root=None, return_migrations=False):
     """Move a snapshot only to a unique file in the same movie folder."""
     current_by_folder = defaultdict(set)
     for items in current_item_sets:
@@ -279,6 +279,7 @@ def migrate_movie_paths(previous_state, *current_item_sets,
             prior_by_folder[folder].append(path)
 
     migrated = previous_state.copy()
+    migrations = {}
     for folder, old_paths in prior_by_folder.items():
         candidates = current_by_folder[folder]
         if not candidates and kodi_db and kodi_media_root:
@@ -289,8 +290,30 @@ def migrate_movie_paths(previous_state, *current_item_sets,
         new_path = next(iter(candidates))
         if old_path != new_path and new_path not in migrated:
             migrated[new_path] = migrated.pop(old_path)
+            migrations[new_path] = old_path
             console.print(f"[yellow]⚠️ Movie file changed in {folder}: {old_path} → {new_path}[/]")
-    return migrated
+    return (migrated, migrations) if return_migrations else migrated
+
+
+def retain_failed_replacements(final_state, prior_state, failed_actions):
+    """Retry a replacement next run if restoring its playback state failed."""
+    handled = set()
+    for action in failed_actions:
+        item = action.get("item") or {}
+        new_path = item.get("rel_path")
+        if (action.get("action") != "restore_replaced_movie" or
+                not new_path or new_path in handled):
+            continue
+        handled.add(new_path)
+        folder = movie_folder_key(new_path)
+        old_paths = [path for path in prior_state
+                     if path != new_path and movie_folder_key(path) == folder]
+        if len(old_paths) == 1:
+            old_path = old_paths[0]
+            final_state.pop(new_path, None)
+            final_state[old_path] = prior_state[old_path]
+            console.print(f"[yellow]⚠️ Kept saved playback state for {old_path}; replacement will be retried next run.[/]")
+    return final_state
 
 # Load sync state from the last known state file (for delta syncing)
 def load_sync_state():
@@ -1013,10 +1036,10 @@ def sync_logic(
     previous_sync_state = load_sync_state() or {}
     jellyfin_items = {path: item for path, item in jellyfin_items.items()
                       if item.get("media_type") in ("movie", "episode")}
-    previous_sync_state = migrate_movie_paths(previous_sync_state, plex_items,
-                                              kodi_items, jellyfin_items,
-                                              kodi_db=kodi_db,
-                                              kodi_media_root=kodi_media_root)
+    previous_sync_state, migrated_paths = migrate_movie_paths(
+        previous_sync_state, plex_items, kodi_items, jellyfin_items,
+        kodi_db=kodi_db, kodi_media_root=kodi_media_root,
+        return_migrations=True)
     updated_sync_state = {}  # New sync state we'll return
     sync_actions = []
     
@@ -1045,13 +1068,13 @@ def sync_logic(
             if plex_item is None:
                 # A stale ID must not sync a different movie or erase this
                 # path's previous snapshot while Plex cannot resolve it.
-                updated_sync_state[rel_path] = previous_entry
+                updated_sync_state[migrated_paths.get(rel_path, rel_path)] = previous_entry
                 continue
             plex_items[rel_path] = plex_item
         if previous_entry and not jellyfin_item and (previous_entry.get("jellyfin") or {}).get("id"):
             jellyfin_item = fetch_previous_item("jellyfin", rel_path, previous_entry, jellyfin=jellyfin)
             if jellyfin_item is None:
-                updated_sync_state[rel_path] = previous_entry
+                updated_sync_state[migrated_paths.get(rel_path, rel_path)] = previous_entry
                 continue
             jellyfin_items[rel_path] = jellyfin_item
         if previous_entry and not kodi_item and (previous_entry.get("kodi") or {}).get("idFile"):
@@ -1059,7 +1082,7 @@ def sync_logic(
             kodi_item = fetched.get(rel_path)
             if not kodi_item:
                 console.print(f"[yellow]⚠️ Kodi path unresolved; leaving saved state unchanged: {rel_path}[/]")
-                updated_sync_state[rel_path] = previous_entry
+                updated_sync_state[migrated_paths.get(rel_path, rel_path)] = previous_entry
                 continue
             kodi_items[rel_path] = kodi_item
 
@@ -1193,6 +1216,29 @@ def sync_logic(
         # Current + Previous statuses
         curr_statuses = [p["status"] for p in platform_data_list]
         prev_statuses = [p["previous_status"] or "unwatched" for p in platform_data_list]
+
+        # A replacement in the same verified movie folder inherits the saved
+        # watch state. New library IDs often start at zero; do not interpret
+        # that as an intentional 'mark unwatched' event during migration.
+        if rel_path in migrated_paths and previous_entry:
+            restore_watched = any(p["previous_status"] == "watched" for p in platform_data_list)
+            restore_resume = max(p["previous_resume"] for p in platform_data_list)
+            if restore_watched or restore_resume > 0:
+                target_status = "watched" if restore_watched or any(s == "watched" for s in curr_statuses) else "in_progress"
+                target_resume = max(restore_resume, *(p["resume"] for p in platform_data_list))
+                for p in platform_data_list:
+                    if not p["item"]:
+                        continue
+                    if p["status"] != target_status or (target_status == "in_progress" and p["resume"] != target_resume):
+                        sync_actions.append({
+                            "action": "restore_replaced_movie",
+                            "platform": p["platform"], "item_id": p["item_id"],
+                            "item": p["item"], "resume": target_resume,
+                            "duration": plex_info["duration"] if p["platform"] == "kodi" else p["duration"],
+                            "status": target_status,
+                        })
+                persist_state(rel_path, plex_info, kodi_info, jellyfin_info)
+                continue
 
         if not has_prev:
             # === No previous sync entry ===
@@ -1369,7 +1415,7 @@ def sync_logic(
 def sync_items(sync_instructions, plex=None, kodi_db=None, jellyfin=None):
     if not sync_instructions:
         console.print(f"\n[bold green]No sync actions to perform at this time.", justify="center")
-        return 0
+        return []
 
     def plex_set_resume(item, resume, duration, status):
         try:
@@ -1565,7 +1611,7 @@ def sync_items(sync_instructions, plex=None, kodi_db=None, jellyfin=None):
             return False
 
 
-    success_count = 0
+    failed_actions = []
     
     for action in sync_instructions:
         platform = action["platform"]
@@ -1578,20 +1624,21 @@ def sync_items(sync_instructions, plex=None, kodi_db=None, jellyfin=None):
 
             try:
                 if platform == "plex" and plex and item:
-                    if plex_set_resume(item, resume, duration, status):
-                        success_count += 1
+                    succeeded = plex_set_resume(item, resume, duration, status)
                 elif platform == "kodi" and kodi_db and item:
-                    if kodi_set_resume(item, resume, status, duration):
-                        success_count += 1
+                    succeeded = kodi_set_resume(item, resume, status, duration)
                 elif platform == "jellyfin" and jellyfin and item:
-                    if jellyfin_set_resume(item, resume, duration, status):
-                        success_count += 1
+                    succeeded = jellyfin_set_resume(item, resume, duration, status)
+                else:
+                    succeeded = False
+                if not succeeded:
+                    failed_actions.append(action)
             except Exception as e:
                 traceback.print_exc()
                 console.print(f"[red]❌ Exception syncing '{platform}' – {e}")
+                failed_actions.append(action)
                 
-    # console.print(f"[green]✅ Sync complete: {success_count} action(s) applied.")
-    return success_count
+    return failed_actions
 
 ###################################################
 ############# PRINT TABLE FUNCTIONS ###############
@@ -2297,6 +2344,10 @@ def main():
         )
         args = parser.parse_args()
 
+        # Keep the original path until a replacement's saved playback state
+        # has actually been restored on every available platform.
+        state_before_sync = load_sync_state()
+
         # Determine sync actions
         actions, _ = sync_logic(
             plex_items,
@@ -2312,7 +2363,7 @@ def main():
         )
 
         # Apply sync changes
-        sync_items(
+        failed_actions = sync_items(
             sync_instructions=actions,
             plex=plex,
             kodi_db=kodi_db,
@@ -2379,6 +2430,8 @@ def main():
             final_kodi_items.pop(rel_path, None)
             final_jellyfin_items.pop(rel_path, None)
 
+        retain_failed_replacements(final_sync_state, state_before_sync, failed_actions)
+
         # Save actual post-sync state
         save_sync_state(final_sync_state)
 
@@ -2390,10 +2443,13 @@ def main():
             actions
         )
 
-        console.print(
-            "[green]🏁 Sync Completed 🏁[/]",
-            justify="center"
-        )
+        if failed_actions:
+            console.print(f"[bold yellow]⚠️ Sync finished with {len(failed_actions)} of {len(actions)} actions unsuccessful. Saved state reflects refreshed platform values.[/]", justify="center")
+            for action in failed_actions:
+                item = action.get("item") or {}
+                console.print(f"[yellow]  • {action['platform']}: {item.get('combined_title') or item.get('title') or action.get('item_id') or 'unknown item'} → {action['status']}[/]")
+        else:
+            console.print("[green]🏁 Sync Completed 🏁[/]", justify="center")
 
     except KeyboardInterrupt:
         console.print("[yellow]Interrupted by user[/yellow]")
@@ -2408,9 +2464,12 @@ def main():
 if __name__ == "__main__":
     # The scheduled loop, manual Sync, Reset and Plex webhook all launch this
     # script separately. A process lock prevents concurrent state writes.
+    wait_for_lock = "--wait-lock" in sys.argv
+    if wait_for_lock:
+        sys.argv.remove("--wait-lock")
     with open("/tmp/plexkodijellyfinsync.lock", "a+") as sync_lock:
         try:
-            fcntl.flock(sync_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(sync_lock, fcntl.LOCK_EX | (0 if wait_for_lock else fcntl.LOCK_NB))
         except BlockingIOError:
             console.print("[yellow]⚠️ Sync already running; skipping overlapping request[/]")
             sys.exit(75)

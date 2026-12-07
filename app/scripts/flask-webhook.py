@@ -40,6 +40,9 @@ FLASK_WEBUI_AUTH = os.getenv("FLASK_WEBUI_AUTH", "false").lower() in ("true", "1
 ENV_PATH = Path("/config/.env")
 ENV_CSRF_TOKEN = secrets.token_urlsafe(32)
 browser_log_columns = None
+SYNC_REQUEST_FILE = Path('/config/.sync_requested')
+sync_queue_lock = threading.Lock()
+sync_worker = None
 
 @socketio.on("connect")
 def authorize_socket(auth=None):
@@ -83,7 +86,7 @@ def requires_auth(f):
 @app.before_request
 def protect_optional_webui():
     # Plex webhooks retain their existing unauthenticated POST contract.
-    if not FLASK_WEBUI_AUTH or request.path == "/plex":
+    if not FLASK_WEBUI_AUTH or request.path in ("/plex", "/healthz"):
         return None
     if session.get("webui_authenticated"):
         return None
@@ -162,20 +165,50 @@ def run_command_logged(cmd, columns=None):
         console.print(f"▶ Finished command: {cmd}")
     return return_code
 
-def run_sync_script(columns=None):
-    try:
-        if run_command_logged(f"python {SYNC_SCRIPT_FILE} --fetched", columns) == 0:
-            console.print("▶ Manual sync completed")
-    except Exception as e:
-        console.print(f"[red]Error starting sync:[/red] {e}")
+def drain_sync_queue():
+    global sync_worker
+    while True:
+        with sync_queue_lock:
+            if not SYNC_REQUEST_FILE.exists():
+                sync_worker = None
+                return
+            # Leave the marker in place until the run finishes, so a web
+            # process restart can recover an interrupted request.
+            request_text = SYNC_REQUEST_FILE.read_text(encoding="utf-8")
+            request_data = json.loads(request_text)
+        try:
+            if run_command_logged(f"python {SYNC_SCRIPT_FILE} --fetched --wait-lock",
+                                  request_data.get("columns")) == 0:
+                console.print("▶ Queued sync completed")
+        except Exception as e:
+            console.print(f"[red]Error running queued sync:[/red] {e}")
+        with sync_queue_lock:
+            if (SYNC_REQUEST_FILE.exists() and
+                    SYNC_REQUEST_FILE.read_text(encoding="utf-8") == request_text):
+                SYNC_REQUEST_FILE.unlink()
+
+def queue_sync(columns=None):
+    global sync_worker
+    with sync_queue_lock:
+        # A single durable pending marker coalesces bursts of webhook events.
+        temporary = SYNC_REQUEST_FILE.with_suffix('.requested-tmp')
+        temporary.write_text(json.dumps({"columns": columns, "id": secrets.token_hex(16)}), encoding="utf-8")
+        os.replace(temporary, SYNC_REQUEST_FILE)
+        if sync_worker is None or not sync_worker.is_alive():
+            sync_worker = threading.Thread(target=drain_sync_queue, daemon=True)
+            sync_worker.start()
+
+@app.route("/healthz", methods=["GET"])
+def healthz():
+    return jsonify({"status": "ok"}), 200
 
 @app.route("/plex", methods=["POST"])
 def plex():
     data = (request.get_json(force=True) if request.content_type.startswith("application/json") else json.loads(request.form.get("payload", "{}")) if request.content_type.startswith("multipart/form-data") else {})
     event = data.get("event")
     if event in ("media.pause", "media.stop", "media.scrobble", "media.view"):
-        console.print(f"[green]Plex event '{event}' → sync triggered[/green]")
-        threading.Thread(target=run_sync_script, daemon=True).start()
+        queue_sync()
+        console.print(f"[green]Plex event '{event}' → sync queued[/green]")
     else:
         console.print(f"[yellow]Plex event '{event}' ignored[/yellow]")
     return jsonify({"status": "received", "event": event}), 200
@@ -259,8 +292,8 @@ def homepage():
 @app.route("/sync", methods=["GET", "POST"])
 #@requires_auth
 def sync():
-    threading.Thread(target=run_sync_script, args=(valid_log_columns(request.args.get("columns")),), daemon=True).start()
-    return jsonify({"status": "Manual sync started"}), 200
+    queue_sync(valid_log_columns(request.args.get("columns")))
+    return jsonify({"status": "Manual sync queued"}), 200
 
 @app.route("/reset", methods=["GET", "POST"])
 #@requires_auth
@@ -274,8 +307,8 @@ def reset_sync():
             with open(SYNC_STATE_FILE, "w") as f:
                 json.dump({}, f, indent=2)
         console.print("Sync states reset")
-        threading.Thread(target=run_sync_script, args=(valid_log_columns(request.args.get("columns")),), daemon=True).start()
-        return jsonify({"status": "Sync state reset, sync started"}), 200
+        queue_sync(valid_log_columns(request.args.get("columns")))
+        return jsonify({"status": "Sync state reset, sync queued"}), 200
     except Exception as e:
         console.print(f"[red]Reset failed:[/red] {e}")
         return jsonify({"error": str(e)}), 500
@@ -324,5 +357,9 @@ def tail_log():
 
 if __name__ == "__main__":
     threading.Thread(target=tail_log, daemon=True).start()
+    if SYNC_REQUEST_FILE.exists():
+        with sync_queue_lock:
+            sync_worker = threading.Thread(target=drain_sync_queue, daemon=True)
+            sync_worker.start()
     console.print("▶ Flask & SocketIO listening on http://0.0.0.0:5000")
     socketio.run(app, host="0.0.0.0", port=5000)
